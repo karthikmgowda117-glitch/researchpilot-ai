@@ -109,7 +109,10 @@ def _patch_arxiv(monkeypatch):
 
 
 def _fake_embedder():
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:
+        return None
 
     class _Embedder:
         def encode(self, texts):

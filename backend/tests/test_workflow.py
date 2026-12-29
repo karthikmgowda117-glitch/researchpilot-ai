@@ -123,7 +123,10 @@ def _patch_arxiv_httpx(monkeypatch, xml_text: str = SAMPLE_ARXIV_XML, error: Exc
 
 def _make_fake_embedder():
     """Offline deterministic 384-d unit-ish encoder for testing real FAISS IndexFlatL2."""
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:
+        return None
 
     class _FakeModel:
         def encode(self, texts):

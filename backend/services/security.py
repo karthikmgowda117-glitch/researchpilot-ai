@@ -385,6 +385,7 @@ upload_rate_limiter = rate_limit(
 
 def install_error_handlers(app: FastAPI) -> None:
     """Install consistent exception handlers and log redaction on a FastAPI app."""
+    logger.disabled = False
     install_log_redaction()
 
     @app.exception_handler(StarletteHTTPException)
