@@ -22,7 +22,7 @@ export const ErrorState = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: "#fca5a5",
+        color: "#b91c1c",
         fontSize: "1.1rem",
         fontWeight: 700,
       }}

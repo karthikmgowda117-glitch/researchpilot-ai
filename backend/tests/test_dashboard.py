@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
@@ -46,9 +46,16 @@ def dashboard_test_env(tmp_path):
     """Create an isolated DB and FastAPI TestClient for dashboard and account tests."""
     raw_test_url = os.getenv("TEST_DATABASE_URL", "").strip()
     if raw_test_url:
-        from app.database import build_engine
+        from alembic import command
+        from alembic.config import Config
+        from app.database import build_engine, normalize_database_url
 
-        engine = build_engine(raw_test_url)
+        test_url = normalize_database_url(raw_test_url)
+        alembic_cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+        alembic_cfg.attributes["sqlalchemy.url"] = test_url
+        command.upgrade(alembic_cfg, "head")
+
+        engine = build_engine(test_url)
         TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     else:
         db_file = tmp_path / "test_dashboard.db"
@@ -119,6 +126,9 @@ def dashboard_test_env(tmp_path):
     finally:
         db.close()
         app.dependency_overrides.clear()
+        if raw_test_url:
+            with engine.begin() as conn:
+                conn.execute(text("TRUNCATE TABLE users RESTART IDENTITY CASCADE;"))
         engine.dispose()
 
 

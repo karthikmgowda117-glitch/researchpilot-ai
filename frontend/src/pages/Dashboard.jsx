@@ -27,7 +27,7 @@ function getBadgeStyle(status) {
       style: {
         background: "rgba(239, 68, 68, 0.12)",
         border: "1px solid rgba(239, 68, 68, 0.35)",
-        color: "#fca5a5",
+        color: "#b91c1c",
       },
     };
   }

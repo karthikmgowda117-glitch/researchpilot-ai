@@ -37,15 +37,16 @@ export const Logo = ({ size = "md", layoutId = "rp-logo" }) => {
         R
       </Motion.div>
       <div>
-        <div style={{ fontSize: s.text, fontWeight: 800, letterSpacing: "0.01em", lineHeight: 1.1 }}>
+        <div style={{ fontSize: s.text, fontWeight: 800, letterSpacing: "0.01em", lineHeight: 1.1, color: "var(--text-bright)" }}>
           ResearchPilot
         </div>
         <div
           style={{
             fontSize: "0.55rem",
-            color: "rgba(165,180,252,0.6)",
+            color: "var(--lavender)",
             letterSpacing: "0.18em",
             fontFamily: "var(--font-m)",
+            opacity: 0.78,
           }}
         >
           AUTONOMOUS INTELLIGENCE

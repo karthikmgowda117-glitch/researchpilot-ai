@@ -348,7 +348,7 @@ export const NewResearch = () => {
                 aria-hidden="true"
                 style={{ animation: "rotateSpin 0.8s linear infinite" }}
               >
-                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="4" />
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="4" />
                 <circle
                   cx="22"
                   cy="22"
@@ -401,7 +401,7 @@ export const NewResearch = () => {
                 <span
                   style={{
                     fontSize: "0.72rem",
-                    color: "rgba(255,255,255,0.65)",
+                    color: "var(--text-primary)",
                     fontFamily: "var(--font-m)",
                   }}
                 >
@@ -436,10 +436,10 @@ export const NewResearch = () => {
                   fontFamily: "var(--font-m)",
                   color:
                     u.status === "failed"
-                      ? "#fca5a5"
+                      ? "#b91c1c"
                       : u.status === "warning"
-                      ? "#fcd34d"
-                      : "rgba(255,255,255,0.75)",
+                      ? "#b45309"
+                      : "var(--text-primary)",
                   display: "flex",
                   flexWrap: "wrap",
                   gap: 8,
@@ -473,10 +473,10 @@ export const NewResearch = () => {
           }}
         >
           <div>
-            <h2 style={{ fontSize: "0.95rem", fontWeight: 700, color: "#fca5a5", marginBottom: 4 }}>
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 700, color: "#b91c1c", marginBottom: 4 }}>
               Research Session Failed
             </h2>
-            <p style={{ fontSize: "0.8rem", fontFamily: "var(--font-m)", color: "rgba(255,255,255,0.75)" }}>
+            <p style={{ fontSize: "0.8rem", fontFamily: "var(--font-m)", color: "var(--text-primary)" }}>
               {errorMsg || "An error occurred during execution."}
             </p>
           </div>
@@ -508,10 +508,10 @@ export const NewResearch = () => {
           }}
         >
           <div>
-            <h2 style={{ fontSize: "1rem", fontWeight: 700, color: "#6ee7b7", marginBottom: 4 }}>
+            <h2 style={{ fontSize: "1rem", fontWeight: 700, color: "#047857", marginBottom: 4 }}>
               Research Complete
             </h2>
-            <p style={{ fontSize: "0.8rem", fontFamily: "var(--font-m)", color: "rgba(255,255,255,0.75)" }}>
+            <p style={{ fontSize: "0.8rem", fontFamily: "var(--font-m)", color: "var(--text-primary)" }}>
               Session #{sessionId} has persisted sources, findings, hypotheses, and the synthesized report.
             </p>
           </div>

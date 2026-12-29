@@ -9,7 +9,7 @@ const inputStyle = {
   padding: "0.62rem 0.85rem",
   borderRadius: 9,
   border: "1px solid var(--border-subtle)",
-  background: "rgba(3, 2, 10, 0.55)",
+  background: "rgba(252, 249, 244, 0.92)",
   color: "var(--text-bright)",
   fontFamily: "var(--font-m)",
   fontSize: "0.84rem",
@@ -247,7 +247,7 @@ export const Settings = () => {
                       emailFeedback.type === "error"
                         ? "rgba(239, 68, 68, 0.08)"
                         : "rgba(16, 185, 129, 0.08)",
-                    color: emailFeedback.type === "error" ? "#fca5a5" : "#34d399",
+                    color: emailFeedback.type === "error" ? "#b91c1c" : "#047857",
                   }}
                 >
                   {emailFeedback.text}
@@ -337,7 +337,7 @@ export const Settings = () => {
                       passwordFeedback.type === "error"
                         ? "rgba(239, 68, 68, 0.08)"
                         : "rgba(16, 185, 129, 0.08)",
-                    color: passwordFeedback.type === "error" ? "#fca5a5" : "#34d399",
+                    color: passwordFeedback.type === "error" ? "#b91c1c" : "#047857",
                   }}
                 >
                   {passwordFeedback.text}

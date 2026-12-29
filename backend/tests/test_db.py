@@ -563,7 +563,9 @@ def test_sqlite_migration_idempotency_and_sequence_reset(test_db_context, db_ses
 def test_existing_auth_and_session_api_flow(test_db_context, db_session):
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     import main
+    from services import security
 
+    security.reset_rate_limits()
     SessionTesting = test_db_context["SessionLocal"]
 
     def override_get_db():

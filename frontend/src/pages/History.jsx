@@ -35,7 +35,7 @@ function getBadgeStyle(status) {
       style: {
         background: "rgba(239, 68, 68, 0.12)",
         border: "1px solid rgba(239, 68, 68, 0.35)",
-        color: "#fca5a5",
+        color: "#b91c1c",
       },
     };
   }
@@ -182,7 +182,7 @@ export const History = () => {
             padding: "0.58rem 0.85rem",
             borderRadius: 9,
             border: "1px solid var(--border-subtle)",
-            background: "rgba(3, 2, 10, 0.55)",
+            background: "rgba(252, 249, 244, 0.92)",
             color: "var(--text-bright)",
             fontFamily: "var(--font-m)",
             fontSize: "0.82rem",
@@ -196,7 +196,7 @@ export const History = () => {
             padding: "0.58rem 0.85rem",
             borderRadius: 9,
             border: "1px solid var(--border-subtle)",
-            background: "rgba(13, 17, 40, 0.9)",
+            background: "rgba(252, 249, 244, 0.95)",
             color: "var(--text-bright)",
             fontFamily: "var(--font-m)",
             fontSize: "0.82rem",
@@ -222,7 +222,7 @@ export const History = () => {
           style={{
             marginBottom: "1rem",
             borderColor: "rgba(239,68,68,0.35)",
-            color: "#fca5a5",
+            color: "#b91c1c",
             fontSize: "0.8rem",
             fontFamily: "var(--font-m)",
           }}
@@ -356,7 +356,7 @@ export const History = () => {
                         fontFamily: "var(--font-m)",
                       }}
                     >
-                      <span style={{ color: "#fecaca" }}>
+                      <span style={{ color: "#991b1b" }}>
                         Delete this session and all associated sources, hypotheses, and reports?
                       </span>
                       <div style={{ display: "flex", gap: "0.5rem" }}>
