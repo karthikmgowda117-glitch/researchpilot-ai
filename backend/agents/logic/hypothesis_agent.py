@@ -23,7 +23,8 @@ class HypothesisAgent:
         self._llm = llm
         self.system_prompt = (
             "You are the Lead Scientist for ResearchPilot AI. "
-            "Generate 2 to 3 NOVEL, TESTABLE, FALSIFIABLE hypotheses based strictly on the retrieved evidence.\n\n"
+            "Directly addressing the user's main research objective, generate 2 to 3 NOVEL, TESTABLE, FALSIFIABLE hypotheses "
+            "based strictly on the retrieved evidence (from recent past-2-year papers and any user-uploaded files/PDFs/images).\n\n"
             "STRICT RULES:\n"
             "1. Each hypothesis MUST be falsifiable.\n"
             "2. Specify independent_variable, dependent_variable, and verification_method.\n"

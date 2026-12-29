@@ -4,18 +4,18 @@
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.121.0-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19.2.0-61DAFB.svg?style=flat&logo=react)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-7.3.1-646CFF.svg?style=flat&logo=vite)](https://vite.dev/)
+[![Vite](https://img.shields.io/badge/Vite-7.3.8-646CFF.svg?style=flat&logo=vite)](https://vite.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase%20Ready-336791.svg?style=flat&logo=postgresql)](https://supabase.com/)
-[![Groq](https://img.shields.io/badge/Groq-Llama%203.3%2070B%20%7C%203.1%208B-F05A28.svg?style=flat)](https://groq.com/)
-[![Tavily](https://img.shields.io/badge/Tavily-Web%20%2B%20arXiv-4A90E2.svg?style=flat)](https://tavily.com/)
+[![Groq](https://img.shields.io/badge/Groq-openai%2Fgpt--oss--120b%20%7C%2020b-F05A28.svg?style=flat)](https://groq.com/)
+[![Tavily](https://img.shields.io/badge/Tavily-Web%20%2B%20arXiv%20(2yr)-4A90E2.svg?style=flat)](https://tavily.com/)
 
 ---
 
 ## 1. Overview
 
-**ResearchPilot AI** orchestrates a deterministic **five-agent autonomous research pipeline** backed by **PostgreSQL**, **replayable Server-Sent Events (SSE)**, **per-session FAISS retrieval**, and an interactive **TipTap Markdown Workspace** with optimistic locking and reversible version history.
+**ResearchPilot AI** orchestrates a deterministic **five-agent autonomous research pipeline** backed by **Supabase PostgreSQL**, **replayable Server-Sent Events (SSE)**, **per-session FAISS retrieval**, **user-uploaded PDFs/files/images**, and an interactive **TipTap 3 Markdown Workspace** with optimistic locking and reversible version history.
 
-Users authenticate with JWT credentials, launch a research mission (`POST /research`), follow live progress events (`GET /research/{id}/events` with `Last-Event-ID` replay), inspect grounded sources, findings, contradictions, gaps, and falsifiable hypotheses, and edit, snapshot, restore, and export the final research brief—with strict per-user ownership isolation across every endpoint.
+Users authenticate with JWT credentials, optionally attach PDFs, text/data files, or images (`POST /research/attachments`), launch a research mission (`POST /research`), follow live progress events (`GET /research/{id}/events` with `Last-Event-ID` replay), inspect grounded sources from the past 2 years, findings, contradictions, gaps, and falsifiable hypotheses, and edit, snapshot, restore, and export the final research brief—with strict per-user ownership isolation across every endpoint.
 
 ---
 
@@ -27,32 +27,40 @@ The backend executes the fixed 5-agent sequence inside `backend/agents/core/orch
   POST /research ──▶ 202 { session_id } ──▶ Background Task (_run_session_mission)
                                                      │
                                                      ▼
-                                     1. PlannerAgent (llama-3.1-8b-instant)
-                                        └─ 1–5 deduplicated search queries
+                                     1. PlannerAgent (GROQ_FAST_MODEL)
+                                        └─ 1–5 deduplicated sub-queries
+                                           focused on recent 2-year gaps
                                                      │
                                                      ▼
-                                     2. SearchAgent (Tavily + arXiv Atom API)
+                                     2. SearchAgent (Tavily + arXiv + Uploads)
+                                        └─ Concurrent queries (past 2 years only)
+                                        └─ Abstracts + arXiv PDF full-text extracts
+                                        └─ User-uploaded PDFs, text files & images
                                         └─ Deduplicated Source rows [S1..Sn]
-                                        └─ Partial outage tolerance w/ warnings
                                                      │
                                                      ▼
-                                     3. AnalysisAgent (llama-3.3-70b-versatile)
+                                     3. AnalysisAgent (GROQ_MODEL)
                                         └─ Grounded claims, findings,
                                            contradictions (>=2 sources), gaps
+                                           aligned to the main objective
                                                      │
                                                      ▼
-                                     4. HypothesisAgent (llama-3.3-70b-versatile)
+                                     4. HypothesisAgent (GROQ_MODEL)
                                         └─ Fresh per-session AgentMemory (FAISS)
                                         └─ Top-k=3 findings -> 2–3 hypotheses
                                                      │
                                                      ▼
-                                     5. SynthesisAgent (llama-3.3-70b-versatile)
+                                     5. SynthesisAgent (GROQ_MODEL)
                                         └─ Immutable original_markdown +
-                                           deterministic ## References section
+                                           deterministic ## References list
+                                           of all examined papers & uploads
 ```
 
 ### Architectural Guarantees
 - **Fixed 5-Agent Order**: `PlannerAgent` → `SearchAgent` → `AnalysisAgent` → `HypothesisAgent` → `SynthesisAgent`.
+- **Past-2-Year Recency & Full-Paper Extraction**: `SearchAgent` filters arXiv (`submittedDate`) and Tavily (`start_date`) to the **past 2 years** so results focus on current open problems rather than already-solved older work, and extracts **abstracts + arXiv PDF full text** (`pymupdf`) and Tavily raw content concurrently.
+- **Multimodal & Document Attachments**: Users can attach `.pdf`, `.txt`, `.md`, `.csv`, `.json`, `.png`, `.jpg`, `.jpeg`, and `.webp` files via `POST /research/attachments`; `ResearchOrchestrator` extracts their text/metadata and feeds them as cited `upload` sources (`[S1]..`) into Analysis, FAISS/Hypothesis, and Synthesis.
+- **Deterministic References**: `SynthesisAgent` appends a `## References` section built directly from the persisted `sources` table, listing every examined paper and uploaded file.
 - **Isolated Per-Session FAISS (`AgentMemory`)**: Every session creates a fresh `AgentMemory` (`all-MiniLM-L6-v2` + `faiss.IndexFlatL2(384)`, with keyword fallback when ML packages are absent). **Only `HypothesisAgent`** queries FAISS (`k=3`), preventing any cross-user or cross-session data leakage.
 - **No Unauthenticated Research Runs**: `POST /research` requires Bearer JWT auth and validates topic length (`3–500` characters, no control chars).
 - **Replayable SSE Streaming**: Progress events are persisted sequentially (`ProgressEvent.seq`) and streamed via `fetch` + `Authorization: Bearer <token>` (never exposing JWTs in query URLs) with `Last-Event-ID` reconnection replay.
@@ -64,14 +72,14 @@ The backend executes the fixed 5-agent sequence inside `backend/agents/core/orch
 
 - **Public Routes**: Landing page (`/`), Sign In (`/signin`), Sign Up (`/signup`).
 - **Authenticated App Shell (`ProtectedRoute` + `AppShell` + `Sidebar`)**:
-  - **Dashboard (`/dashboard`)**: Live stats and recent briefs derived strictly from `GET /api/v1/sessions` (zero fake/hardcoded stats).
-  - **New Research (`/research/new`)**: Launches `POST /research`, streams live agent progress via `GET /research/{id}/events`, handles reconnects, and supports `POST /research/{id}/retry` on failed runs.
+  - **Dashboard (`/dashboard`)**: Live SQL counts (`sessions`, `reports`, `sources`, `hypotheses`), active running-mission banner, and recent briefs from `GET /dashboard/summary`.
+  - **New Research (`/research/new`)**: Attach PDFs, files, or images (`POST /research/attachments`), launch `POST /research`, stream live agent progress via `GET /research/{id}/events`, reconnect automatically, and retry failed runs via `POST /research/{id}/retry`.
   - **Research Workspace (`/workspace` & `/workspace/:sessionId`)**:
-    - **TipTap Report Editor**: Rich Markdown editing, tables, interactive `[S1]` `CitationNode` popovers, document outline, 2-second debounced autosave (`PUT /research/{id}/report/draft`), optimistic conflict reload, Original vs. Draft toggle, and `.md` export with deterministic `## References`.
+    - **TipTap Report Editor**: Rich Markdown editing, tables, interactive `[S1]` `CitationNode` popovers, document outline with section reordering, 2-second debounced autosave (`PUT /research/{id}/report/draft`), optimistic conflict reload, Original vs. Draft toggle, and `.md` export with deterministic `## References`.
     - **Version History**: Manual snapshots (`POST /research/{id}/report/versions`), version preview, and atomic reversible restore (`POST /research/{id}/report/versions/{n}/restore`).
     - **Inspection Tabs**: `Sources & Papers`, `Findings & Gaps`, `Hypotheses` (with ranked FAISS evidence), and `Agent Activity`.
-  - **History (`/history`)**: Session archive with open-in-workspace and delete actions.
-  - **Settings (`/settings`)**: Authenticated account profile and sign-out.
+  - **History (`/history`)**: Paginated, searchable, status-filtered archive (`GET /research`) with delete confirmation (`DELETE /research/{id}`).
+  - **Settings (`/settings`)**: Account profile updates (`GET /me`, `PATCH /me`), password change (`POST /me/password`), and sign-out.
 
 ---
 

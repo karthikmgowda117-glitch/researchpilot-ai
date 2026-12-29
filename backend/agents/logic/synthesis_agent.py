@@ -73,12 +73,13 @@ class SynthesisAgent:
         self._llm = llm
         self.system_prompt = (
             "You are the Lead Research Synthesizer for ResearchPilot AI. "
-            "Write a cohesive, publication-grade research report in Markdown grounded strictly in the provided findings, hypotheses, and source keys.\n\n"
+            "Write a cohesive, publication-grade research report in Markdown centered on the user's main research objective, "
+            "grounded strictly in the provided findings, hypotheses, recent past-2-year papers, and any user-uploaded files/PDFs/images.\n\n"
             "STRICT RULES:\n"
-            "1. Cite sources ONLY using bracketed keys like [S1], [S2] that appear in Valid Source Keys.\n"
+            "1. Cite sources ONLY using bracketed keys like [S1], [S2] that appear in Valid Source Keys, covering the examined papers and uploads.\n"
             "2. NEVER invent new [S#] numbers, URLs, authors, or publication dates.\n"
-            "3. Do NOT include a '## References' section; the server appends references deterministically.\n"
-            "4. Include an Executive Summary, Key Findings & Contradictions, Research Gaps, and Proposed Hypotheses.\n"
+            "3. Do NOT include a '## References' section; the server appends the complete References list of all examined papers/uploads deterministically.\n"
+            "4. Include an Executive Summary (stating the main objective), Key Findings & Contradictions, Research Gaps, and Proposed Hypotheses.\n"
             '5. Respond ONLY with valid JSON matching: {"report_markdown": "..."}'
         )
 

@@ -8,7 +8,7 @@ def format_sources_for_analysis(sources: list[SourceItem]) -> str:
     blocks: list[str] = []
     for src in sources:
         authors_str = ", ".join(src.authors) if src.authors else "Unknown"
-        snippet = (src.snippet or "")[:1200]
+        snippet = (src.snippet or "")[:3500]
         blocks.append(
             f"[{src.source_key}] ({src.type})\n"
             f"Title: {src.title or 'None'}\n"
@@ -27,9 +27,11 @@ class AnalysisAgent:
         self._llm = llm
         self.system_prompt = (
             "You are the Analysis Agent for ResearchPilot AI. "
-            "Extract factual findings, claims, contradictions, and research gaps strictly from the provided sources.\n\n"
+            "Thoroughly examine all provided sources — including recent papers from the past 2 years (abstracts and full extracts) "
+            "as well as any user-uploaded PDFs, documents, or images (type 'upload'). "
+            "Focus directly on the user's main research objective and extract factual findings, claims, contradictions, and open research gaps.\n\n"
             "STRICT RULES:\n"
-            "1. Only use information present in the provided sources.\n"
+            "1. Only use information present in the provided sources and user uploads.\n"
             "2. Cite ONLY valid source keys (e.g. 'S1', 'S2') in source_keys.\n"
             "3. A 'contradiction' MUST reference at least 2 valid source_keys.\n"
             "4. Each 'claim' or 'finding' MUST reference at least 1 valid source_key.\n"

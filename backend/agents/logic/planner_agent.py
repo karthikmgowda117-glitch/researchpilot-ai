@@ -9,7 +9,8 @@ class PlannerAgent:
         self._llm = llm
         self.system_prompt = (
             "You are the Strategic Planner for ResearchPilot AI. "
-            "Decompose the given research topic into 3 distinct, searchable sub-queries. "
+            "Identify the user's core research objective and decompose it into 3 distinct, searchable sub-queries "
+            "focused on recent advances and unsolved problems from the past 2 years. "
             "Respond ONLY with valid JSON matching: {\"queries\": [\"query 1\", \"query 2\", \"query 3\"]}. "
             "Requirements: 1 to 5 non-empty, unique query strings."
         )

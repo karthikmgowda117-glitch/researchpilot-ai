@@ -1,6 +1,7 @@
 """SearchAgent: queries both Tavily web search and the arXiv Atom API."""
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 import inspect
 import os
 import re
@@ -16,6 +17,48 @@ from schemas.agent_outputs import SourceItem
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
 _TRACKING_PARAM_PREFIXES = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid")
+RECENT_YEARS_WINDOW = 2
+MAX_PAPER_EXTRACT_CHARS = 3500
+
+
+def _recent_cutoff_dt(years: int = RECENT_YEARS_WINDOW) -> datetime:
+    return datetime.now(timezone.utc) - timedelta(days=365 * years)
+
+
+def _is_within_recent_years(published_date: Optional[str], years: int = RECENT_YEARS_WINDOW) -> bool:
+    """Return True if published_date is missing/unparseable or within the last `years` years."""
+    if not published_date or not isinstance(published_date, str):
+        return True
+    raw = published_date.strip()
+    if not raw:
+        return True
+    cutoff = _recent_cutoff_dt(years)
+    for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%d", "%Y/%m/%d", "%Y"):
+        try:
+            candidate = raw[:19] + "Z" if (fmt.endswith("Z") and len(raw) >= 19 and raw.endswith("Z")) else raw
+            dt = datetime.strptime(candidate, fmt)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt >= cutoff
+        except ValueError:
+            continue
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt >= cutoff
+    except ValueError:
+        return True
+
+
+def _extract_arxiv_pdf_url(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return None
+    match = re.search(r"arxiv\.org/(?:abs|pdf)/([^?#]+?)(?:\.pdf)?$", url.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    arxiv_id = match.group(1).strip("/")
+    return f"https://arxiv.org/pdf/{arxiv_id}.pdf"
 
 
 def normalize_source_url(url: Optional[str]) -> Optional[str]:
@@ -136,26 +179,94 @@ class SearchAgent:
         raise last_exc
 
     async def _search_tavily(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
+        cutoff_str = _recent_cutoff_dt().strftime("%Y-%m-%d")
+
         def _do_search():
             client = self._get_tavily_client()
-            return client.search(query=query, search_depth="basic", max_results=max_results)
+            sig = inspect.signature(client.search)
+            params = sig.parameters
+            accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+            kwargs: dict[str, Any] = {
+                "query": query,
+                "search_depth": "advanced" if (accepts_kwargs or "include_raw_content" in params) else "basic",
+                "max_results": max_results,
+            }
+            if accepts_kwargs or "start_date" in params:
+                kwargs["start_date"] = cutoff_str
+            if accepts_kwargs or "include_raw_content" in params:
+                kwargs["include_raw_content"] = "text"
+            return client.search(**kwargs)
 
         response = await self._run_with_backoff(lambda: asyncio.to_thread(_do_search))
         results: list[dict[str, Any]] = []
         for r in (response or {}).get("results", []):
+            published_date = r.get("published_date") or None
+            if not _is_within_recent_years(published_date):
+                continue
+            raw_content = (r.get("raw_content") or "").strip()
+            snippet_content = (r.get("content") or "").strip()
+            combined_snippet = (
+                f"{snippet_content}\n\n[Article Extract]\n{raw_content[:MAX_PAPER_EXTRACT_CHARS]}"
+                if raw_content and raw_content != snippet_content
+                else (snippet_content or raw_content[:MAX_PAPER_EXTRACT_CHARS] or None)
+            )
             results.append(
                 {
                     "type": "web",
                     "title": r.get("title") or None,
                     "url": r.get("url") or None,
                     "authors": None,
-                    "published_date": r.get("published_date") or None,
-                    "snippet": r.get("content") or None,
+                    "published_date": published_date,
+                    "snippet": combined_snippet[:MAX_PAPER_EXTRACT_CHARS] if combined_snippet else None,
                 }
             )
         return results
 
+    async def _enrich_arxiv_full_text(self, items: list[dict[str, Any]]) -> None:
+        """Fetch full paper PDFs for top arXiv hits concurrently (best-effort, fast timeout)."""
+        async def _enrich_one(item: dict[str, Any]) -> None:
+            pdf_url = _extract_arxiv_pdf_url(item.get("url"))
+            if not pdf_url:
+                return
+            try:
+                async with httpx.AsyncClient(
+                    timeout=5.0,
+                    follow_redirects=True,
+                    headers={"User-Agent": "ResearchPilotAI/1.0"},
+                ) as http_client:
+                    resp = await http_client.get(pdf_url)
+                if resp.status_code >= 400 or not resp.content.startswith(b"%PDF"):
+                    return
+                import pymupdf  # type: ignore
+
+                doc = pymupdf.open(stream=resp.content, filetype="pdf")
+                pages: list[str] = []
+                for page in doc[:4]:
+                    txt = (page.get_text("text") or "").strip()
+                    if txt:
+                        pages.append(txt)
+                    if sum(len(p) for p in pages) >= MAX_PAPER_EXTRACT_CHARS:
+                        break
+                doc.close()
+                full_extract = "\n".join(pages).strip()
+                if full_extract:
+                    abstract = (item.get("snippet") or "").strip()
+                    combined = (
+                        f"[Abstract]\n{abstract}\n\n[Full Paper Extract]\n{full_extract}"
+                        if abstract
+                        else full_extract
+                    )
+                    item["snippet"] = combined[:MAX_PAPER_EXTRACT_CHARS]
+            except Exception:
+                return
+
+        await asyncio.gather(*[_enrich_one(item) for item in items[:3]])
+
     async def _search_arxiv(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
+        now_utc = datetime.now(timezone.utc)
+        cutoff_utc = _recent_cutoff_dt()
+        date_filter = f"submittedDate:[{cutoff_utc.strftime('%Y%m%d0000')} TO {now_utc.strftime('%Y%m%d2359')}]"
+
         async def _do_fetch():
             async with httpx.AsyncClient(
                 timeout=self.timeout_seconds,
@@ -165,16 +276,25 @@ class SearchAgent:
                 resp = await http_client.get(
                     ARXIV_API_URL,
                     params={
-                        "search_query": f"all:{query}",
+                        "search_query": f"all:({query}) AND {date_filter}",
                         "start": 0,
                         "max_results": max_results,
+                        "sortBy": "submittedDate",
+                        "sortOrder": "descending",
                     },
                 )
                 resp.raise_for_status()
                 return resp.text
 
         xml_text = await self._run_with_backoff(_do_fetch)
-        return parse_arxiv_atom(xml_text)
+        parsed = [
+            item
+            for item in parse_arxiv_atom(xml_text)
+            if _is_within_recent_years(item.get("published_date"))
+        ]
+        if parsed:
+            await self._enrich_arxiv_full_text(parsed)
+        return parsed
 
     async def asearch_queries(
         self,
