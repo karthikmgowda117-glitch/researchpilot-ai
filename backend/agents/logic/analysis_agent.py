@@ -1,78 +1,85 @@
-import os
+"""AnalysisAgent: extracts structured, source-grounded findings from Search sources."""
 from agents.core.llm_client import get_shared_client
-from dotenv import load_dotenv
+from agents.logic import agenerate_validated_json, generate_validated_json
+from schemas.agent_outputs import AnalysisOutput, SourceItem, sanitize_analysis_output
 
-# Load keys
-load_dotenv()
+
+def format_sources_for_analysis(sources: list[SourceItem]) -> str:
+    blocks: list[str] = []
+    for src in sources:
+        authors_str = ", ".join(src.authors) if src.authors else "Unknown"
+        snippet = (src.snippet or "")[:1200]
+        blocks.append(
+            f"[{src.source_key}] ({src.type})\n"
+            f"Title: {src.title or 'None'}\n"
+            f"URL: {src.url or 'None'}\n"
+            f"Authors: {authors_str}\n"
+            f"Published: {src.published_date or 'Unknown'}\n"
+            f"Snippet: {snippet}"
+        )
+    return "\n\n---\n\n".join(blocks)
+
 
 class AnalysisAgent:
-    def __init__(self):
-        """
-        Initializes the AnalysisAgent with a Groq LLM client.
-        This agent is responsible for reasoning over raw search data.
-        """
-        self.llm = get_shared_client()
+    """Reasons over collected sources and produces strictly grounded AnalysisOutput."""
+
+    def __init__(self, llm=None):
+        self._llm = llm
         self.system_prompt = (
-            "You are the Analysis Agent for ResearchPilot AI. Your goal is to process raw "
-            "search results and extract high-quality, factual insights. \n\n"
+            "You are the Analysis Agent for ResearchPilot AI. "
+            "Extract factual findings, claims, contradictions, and research gaps strictly from the provided sources.\n\n"
             "STRICT RULES:\n"
-            "1. Only use the information provided in the search results.\n"
-            "2. If results are conflicting, mention the discrepancy.\n"
-            "3. Format your output with clear headings and bullet points.\n"
-            "4. IMPORTANT: If the results contain research papers, you MUST extract them and list them in a dedicated section titled 'Recent Papers' along with their publication years.\n"
-            "5. Cite sources (URLs) next to the facts you extract."
+            "1. Only use information present in the provided sources.\n"
+            "2. Cite ONLY valid source keys (e.g. 'S1', 'S2') in source_keys.\n"
+            "3. A 'contradiction' MUST reference at least 2 valid source_keys.\n"
+            "4. Each 'claim' or 'finding' MUST reference at least 1 valid source_key.\n"
+            "5. A 'gap' may have an empty source_keys list [].\n"
+            "6. Respond ONLY with valid JSON matching:\n"
+            '{"items": [{"kind": "finding|claim|contradiction|gap", "statement": "...", "source_keys": ["S1"]}]}'
         )
 
-    def analyze_results(self, research_topic: str, raw_data: str):
-        """
-        Takes raw search data and synthesizes it into a structured analysis.
-        """
-        print(f"[AnalysisAgent] Processing data for '{research_topic}'...")
-        
-        prompt = (
-            f"Research Topic: {research_topic}\n\n"
-            f"Raw Search Data:\n{raw_data}\n\n"
-            "Please provide a detailed analysis of the above data. "
-            "Identify major breakthroughs, key players, and any technical limitations mentioned. "
-            "If any research papers are mentioned, explicitly list them with their title, authors (if available), and publication year."
+    @property
+    def llm(self):
+        return self._llm or get_shared_client()
+
+    @llm.setter
+    def llm(self, value):
+        self._llm = value
+
+    def _build_prompt(self, research_topic: str, sources: list[SourceItem]) -> str:
+        formatted = format_sources_for_analysis(sources)
+        valid_keys = ", ".join(s.source_key for s in sources)
+        return (
+            f"Research Topic: {research_topic}\n"
+            f"Valid Source Keys: [{valid_keys}]\n\n"
+            f"Sources:\n{formatted}\n\n"
+            "Extract key findings, claims, contradictions (with >= 2 sources), and gaps as strict JSON."
         )
 
-        try:
-            analysis = self.llm.generate(prompt, system_message=self.system_prompt)
-            return analysis
-        except Exception as e:
-            return f"Error during analysis: {str(e)}"
+    def _make_validator(self, valid_keys: set[str]):
+        def _validate(parsed: AnalysisOutput, is_retry: bool) -> AnalysisOutput:
+            return sanitize_analysis_output(parsed, valid_keys, strict=not is_retry)
 
-    async def aanalyze_results(self, research_topic: str, raw_data: str):
-        """Async version for concurrent execution in the orchestrator."""
-        print(f"[AnalysisAgent] Processing data for '{research_topic}'...")
-        
-        prompt = (
-            f"Research Topic: {research_topic}\n\n"
-            f"Raw Search Data:\n{raw_data}\n\n"
-            "Please provide a detailed analysis of the above data. "
-            "Identify major breakthroughs, key players, and any technical limitations mentioned. "
-            "If any research papers are mentioned, explicitly list them with their title, authors (if available), and publication year."
+        return _validate
+
+    def analyze_sources(self, research_topic: str, sources: list[SourceItem]) -> AnalysisOutput:
+        valid_keys = {s.source_key for s in sources}
+        return generate_validated_json(
+            self.llm,
+            self._build_prompt(research_topic, sources),
+            self.system_prompt,
+            AnalysisOutput,
+            post_validator=self._make_validator(valid_keys),
         )
 
-        try:
-            analysis = await self.llm.agenerate(prompt, system_message=self.system_prompt)
-            return analysis
-        except Exception as e:
-            return f"Error during analysis: {str(e)}"
-
-# Test Logic
-if __name__ == "__main__":
-    analyzer = AnalysisAgent()
-    
-    # Dummy data for testing
-    topic = "Agentic AI in 2026"
-    mock_data = (
-        "SOURCE: https://tech-example.com/ai-news\n"
-        "CONTENT: In 2026, Agentic AI shifted from simple chatbots to autonomous 'Action Agents' "
-        "capable of managing entire software development lifecycles."
-    )
-    
-    report = analyzer.analyze_results(topic, mock_data)
-    print("\n--- ANALYSIS REPORT ---")
-    print(report)
+    async def aanalyze_sources(
+        self, research_topic: str, sources: list[SourceItem]
+    ) -> AnalysisOutput:
+        valid_keys = {s.source_key for s in sources}
+        return await agenerate_validated_json(
+            self.llm,
+            self._build_prompt(research_topic, sources),
+            self.system_prompt,
+            AnalysisOutput,
+            post_validator=self._make_validator(valid_keys),
+        )

@@ -16,6 +16,14 @@
       "destination": { "service": "backend" }
     },
     {
+      "source": "/research/new",
+      "destination": { "service": "frontend" }
+    },
+    {
+      "source": "/research/new/(.*)",
+      "destination": { "service": "frontend" }
+    },
+    {
       "source": "/research",
       "destination": { "service": "backend" }
     },

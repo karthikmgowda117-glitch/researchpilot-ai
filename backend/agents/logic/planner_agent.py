@@ -1,71 +1,58 @@
-import json
+"""PlannerAgent: decomposes a research topic into 1-5 unique search queries."""
 from agents.core.llm_client import get_shared_client
-from dotenv import load_dotenv
+from agents.logic import agenerate_validated_json, generate_validated_json
+from schemas.agent_outputs import PlannerOutput
 
-load_dotenv()
 
 class PlannerAgent:
-    def __init__(self):
-        self.llm = get_shared_client()
+    def __init__(self, llm=None):
+        self._llm = llm
         self.system_prompt = (
             "You are the Strategic Planner for ResearchPilot AI. "
-            "Your job is to break down a complex research topic into 3 distinct, "
-            "searchable sub-queries. Output ONLY a valid Python-style list of strings."
+            "Decompose the given research topic into 3 distinct, searchable sub-queries. "
+            "Respond ONLY with valid JSON matching: {\"queries\": [\"query 1\", \"query 2\", \"query 3\"]}. "
+            "Requirements: 1 to 5 non-empty, unique query strings."
         )
 
-    def generate_plan(self, topic: str):
-        print(f"[PlannerAgent] Breaking down '{topic}' into sub-tasks...")
-        
-        prompt = (
+    @property
+    def llm(self):
+        return self._llm or get_shared_client()
+
+    @llm.setter
+    def llm(self, value):
+        self._llm = value
+
+    def _build_prompt(self, topic: str) -> str:
+        return (
             f"Topic: {topic}\n\n"
-            "Create 3 specific search queries that cover different angles of this topic. "
-            "Ensure that at least one of the queries specifically targets finding 'recent research papers with publication years'. "
-            "Example: If topic is 'Electric Cars', queries could be 'EV battery tech recent papers with years', "
-            "'Global EV market share 2026', and 'EV charging infrastructure challenges'."
+            "Create 3 distinct search queries covering different angles of this topic, "
+            "including recent peer-reviewed research papers.\n"
+            'Return strictly JSON: {"queries": ["...", "...", "..."]}'
         )
 
-        # Planning is a lightweight task — use the fast model
-        response = self.llm.generate(
-            prompt, system_message=self.system_prompt,
-            model=self.llm.fast_model, max_tokens=200
-        )
-        
-        # Simple cleanup to ensure we get a list
-        try:
-            # This handles cases where the LLM adds markdown or extra text
-            start = response.find('[')
-            end = response.rfind(']') + 1
-            plan = eval(response[start:end])
-            return plan
-        except:
-            # Fallback if eval fails
-            return [f"{topic} overview", f"{topic} latest developments", f"{topic} future outlook"]
-
-    async def agenerate_plan(self, topic: str):
-        """Async version for use in the orchestrator."""
-        print(f"[PlannerAgent] Breaking down '{topic}' into sub-tasks...")
-        
-        prompt = (
-            f"Topic: {topic}\n\n"
-            "Create 3 specific search queries that cover different angles of this topic. "
-            "Ensure that at least one of the queries specifically targets finding 'recent research papers with publication years'. "
-            "Example: If topic is 'Electric Cars', queries could be 'EV battery tech recent papers with years', "
-            "'Global EV market share 2026', and 'EV charging infrastructure challenges'."
+    def generate_plan_output(self, topic: str) -> PlannerOutput:
+        return generate_validated_json(
+            self.llm,
+            self._build_prompt(topic),
+            self.system_prompt,
+            PlannerOutput,
+            model=self.llm.fast_model,
+            max_tokens=300,
         )
 
-        response = await self.llm.agenerate(
-            prompt, system_message=self.system_prompt,
-            model=self.llm.fast_model, max_tokens=200
+    async def agenerate_plan_output(self, topic: str) -> PlannerOutput:
+        return await agenerate_validated_json(
+            self.llm,
+            self._build_prompt(topic),
+            self.system_prompt,
+            PlannerOutput,
+            model=self.llm.fast_model,
+            max_tokens=300,
         )
-        
-        try:
-            start = response.find('[')
-            end = response.rfind(']') + 1
-            plan = eval(response[start:end])
-            return plan
-        except:
-            return [f"{topic} overview", f"{topic} latest developments", f"{topic} future outlook"]
 
-if __name__ == "__main__":
-    planner = PlannerAgent()
-    print(planner.generate_plan("The impact of Agentic AI on Software Engineering"))
+    def generate_plan(self, topic: str) -> list[str]:
+        return self.generate_plan_output(topic).queries
+
+    async def agenerate_plan(self, topic: str) -> list[str]:
+        output = await self.agenerate_plan_output(topic)
+        return output.queries
