@@ -299,7 +299,7 @@ class SearchAgent:
     async def asearch_queries(
         self,
         queries: list[str],
-        max_results: int = 5,
+        max_results: int = 3,
         on_warning: Optional[Callable[[str], Any]] = None,
     ) -> SearchBatchResult:
         """Query both Tavily and arXiv across all queries, deduplicate, and key as S1..Sn."""

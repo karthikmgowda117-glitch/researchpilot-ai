@@ -1,5 +1,6 @@
-import os
 import asyncio
+import os
+import time
 from groq import Groq
 from dotenv import load_dotenv
 
@@ -37,16 +38,29 @@ class GroqClient:
         model: str | None = None,
         max_tokens: int | None = None,
     ):
-        """Synchronous generation."""
-        chat_completion = self.client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": system_message},
-                {"role": "user", "content": prompt},
-            ],
-            model=model or self.default_model,
-            **({"max_tokens": max_tokens} if max_tokens else {}),
-        )
-        return chat_completion.choices[0].message.content
+        """Synchronous generation with brief rate-limit retry."""
+        chosen_model = model or self.default_model
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                chat_completion = self.client.chat.completions.create(
+                    messages=[
+                        {"role": "system", "content": system_message},
+                        {"role": "user", "content": prompt},
+                    ],
+                    model=chosen_model,
+                    **({"max_tokens": max_tokens} if max_tokens else {}),
+                )
+                return chat_completion.choices[0].message.content
+            except Exception as exc:
+                last_exc = exc
+                msg = str(exc).lower()
+                if ("rate_limit" in msg or "429" in msg) and attempt < 2:
+                    time.sleep(2.5 * (attempt + 1))
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     async def agenerate(
         self,
