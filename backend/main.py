@@ -18,7 +18,7 @@ load_dotenv(override=False)
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 import uvicorn
@@ -146,6 +146,7 @@ app.include_router(dashboard.router)
 # ─────────────────────────────────────────────────────────────────────────────
 class StartResearchRequest(BaseModel):
     topic: str
+    upload_ids: list[int] = Field(default_factory=list, max_length=10)
 
     @field_validator("topic")
     @classmethod
@@ -262,13 +263,48 @@ async def delete_session(
 # ─────────────────────────────────────────────────────────────────────────────
 # Background Research Workflow + Replayable SSE Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
+@app.post("/research/attachments", dependencies=[Depends(upload_rate_limiter)])
+async def upload_research_attachment(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    row = await storage.save_research_attachment(db, user_id=current_user.id, file=file)
+    return {
+        "id": row.id,
+        "filename": row.filename,
+        "mime_type": row.mime_type,
+        "size": row.size,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
 @app.post("/research", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(research_rate_limiter)])
 async def start_research(
     payload: StartResearchRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    unique_upload_ids = list(dict.fromkeys(payload.upload_ids or []))
+    owned_uploads: list[models.Upload] = []
+    if unique_upload_ids:
+        owned_uploads = (
+            db.query(models.Upload)
+            .filter(
+                models.Upload.id.in_(unique_upload_ids),
+                models.Upload.user_id == current_user.id,
+            )
+            .all()
+        )
+        if len(owned_uploads) != len(unique_upload_ids):
+            raise HTTPException(status_code=404, detail="Attachment not found")
+
     session = create_research_session(db, current_user.id, payload.topic)
+    if owned_uploads:
+        for up in owned_uploads:
+            up.session_id = session.id
+        db.commit()
+
     append_progress_event(
         db,
         session.id,

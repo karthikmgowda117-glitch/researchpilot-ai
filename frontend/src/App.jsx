@@ -32,27 +32,27 @@ import { Settings } from "./pages/Settings";
 const getVariants = (pathname) => {
   if (pathname === "/") {
     return {
-      initial:  { opacity: 0, y: 28, filter: "blur(8px)", scale: 0.99 },
-      animate:  { opacity: 1, y: 0,  filter: "blur(0px)",  scale: 1 },
-      exit:     { opacity: 0, y: -36, filter: "blur(10px)", scale: 0.98 },
+      initial:  { opacity: 0, y: 12 },
+      animate:  { opacity: 1, y: 0 },
+      exit:     { opacity: 0, y: -12 },
     };
   }
   if (pathname === "/signin" || pathname === "/signup") {
     return {
-      initial:  { opacity: 0, y: 36, filter: "blur(8px)", scale: 0.97 },
-      animate:  { opacity: 1, y: 0,  filter: "blur(0px)",  scale: 1 },
-      exit:     { opacity: 0, y: -28, filter: "blur(10px)", scale: 0.98 },
+      initial:  { opacity: 0, y: 14 },
+      animate:  { opacity: 1, y: 0 },
+      exit:     { opacity: 0, y: -10 },
     };
   }
   return {
-    initial:  { opacity: 0, y: 22, filter: "blur(6px)" },
-    animate:  { opacity: 1, y: 0,  filter: "blur(0px)" },
-    exit:     { opacity: 0, y: -16, filter: "blur(6px)" },
+    initial:  { opacity: 0, y: 8 },
+    animate:  { opacity: 1, y: 0 },
+    exit:     { opacity: 0, y: -8 },
   };
 };
 
 const TRANSITION_BASE = {
-  duration: 0.52,
+  duration: 0.2,
   ease: [0.22, 1, 0.36, 1],
 };
 
@@ -165,14 +165,14 @@ const FormInput = ({ type = "text", placeholder, icon, value, onChange, error, v
       }}>
         <Motion.label
           animate={{
-            y: isFloat ? -9 : 0,
-            fontSize: isFloat ? "0.6rem" : "0.82rem",
+            y: 0,
+            fontSize: isFloat ? "0.62rem" : "0.82rem",
             color: focused ? "#4f46e5" : "#5d5579",
           }}
-          transition={{ duration: 0.22 }}
+          transition={{ duration: 0.2 }}
           style={{
             position: "absolute", left: 44,
-            top: isFloat ? 8 : "50%",
+            top: isFloat ? 7 : "50%",
             transform: isFloat ? "none" : "translateY(-50%)",
             pointerEvents: "none", zIndex: 2,
             letterSpacing: "0.04em", fontFamily: "var(--font-m)",
@@ -193,7 +193,7 @@ const FormInput = ({ type = "text", placeholder, icon, value, onChange, error, v
           style={{
             width: "100%", background: "rgba(248, 245, 238, 0.9)",
             border: "none", outline: "none", borderRadius: 10,
-            padding: hasVal ? "22px 44px 8px 44px" : "16px 44px",
+            padding: isFloat ? "22px 44px 8px 44px" : "16px 44px",
             color: "#161228", fontSize: "0.88rem",
             fontFamily: "var(--font-m)", transition: "background 0.25s",
           }}
@@ -267,27 +267,22 @@ const PrimaryBtn = ({ children, onClick, disabled, loading, success, delay = 0, 
         background: disabled ? "rgba(79,70,229,0.32)" : undefined,
       }}
     >
-      <AnimatePresence mode="wait">
-        {loading ? (
-          <Motion.span key="load" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-          >
-            <svg width="16" height="16" viewBox="0 0 44 44" style={{ animation: "rotateSpin 0.85s linear infinite" }}>
-              <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="3.5" />
-              <circle cx="22" cy="22" r="19" fill="none" stroke="#fff" strokeWidth="3.5"
-                strokeDasharray="120" strokeDashoffset="85" strokeLinecap="round" />
-            </svg>
-            Authenticating...
-          </Motion.span>
-        ) : success ? (
-          <Motion.span key="ok"
-            initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-          ><span>✓</span> Access Granted</Motion.span>
-        ) : (
-          <Motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{children}</Motion.span>
-        )}
-      </AnimatePresence>
+      {loading ? (
+        <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <svg width="16" height="16" viewBox="0 0 44 44" style={{ animation: "rotateSpin 0.85s linear infinite" }}>
+            <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="3.5" />
+            <circle cx="22" cy="22" r="19" fill="none" stroke="#fff" strokeWidth="3.5"
+              strokeDasharray="120" strokeDashoffset="85" strokeLinecap="round" />
+          </svg>
+          Authenticating...
+        </span>
+      ) : success ? (
+        <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <span>✓</span> Access Granted
+        </span>
+      ) : (
+        <span>{children}</span>
+      )}
     </Motion.button>
   </Motion.div>
 );
@@ -336,15 +331,17 @@ const OrDivider = ({ delay }) => (
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay }}
     style={{ display: "flex", alignItems: "center", gap: 12 }}
   >
-    {[{ origin: "left", grad: "linear-gradient(90deg, transparent, rgba(79,70,229,0.2))" },
-      { origin: "right", grad: "linear-gradient(90deg, rgba(79,70,229,0.2), transparent)" }].map((side, i) => (
-      <Motion.div key={i}
-        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
-        transition={{ delay: delay + 0.1, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        style={{ flex: 1, height: 1, background: side.grad, transformOrigin: side.origin }}
-      />
-    ))}
+    <Motion.div
+      initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+      transition={{ delay: delay + 0.1, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      style={{ flex: 1, height: 1, background: "linear-gradient(90deg, transparent, rgba(79,70,229,0.22))", transformOrigin: "left" }}
+    />
     <span style={{ fontSize: "0.65rem", color: "#5d5579", fontFamily: "var(--font-m)", letterSpacing: "0.12em" }}>OR</span>
+    <Motion.div
+      initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+      transition={{ delay: delay + 0.1, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      style={{ flex: 1, height: 1, background: "linear-gradient(90deg, rgba(79,70,229,0.22), transparent)", transformOrigin: "right" }}
+    />
   </Motion.div>
 );
 
@@ -443,20 +440,11 @@ const SIM_STEPS = [
 
 const LandingPage = () => {
   const navigate = useNavigate();
-  const mx = useMotionValue(0), my = useMotionValue(0);
-  const sx = useSpring(mx, { stiffness: 55, damping: 20 });
-  const sy = useSpring(my, { stiffness: 55, damping: 20 });
-  const px1 = useTransform(sx, v => v * 0.32);
-  const py1 = useTransform(sy, v => v * 0.32);
-  const px2 = useTransform(sx, v => v * -0.26);
-  const py2 = useTransform(sy, v => v * -0.26);
 
-  // Scroll-linked progress bar & hero parallax
+  // Scroll-linked progress bar & hero fade
   const { scrollY, scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, { stiffness: 140, damping: 24, restDelta: 0.001 });
-  const parallaxUp = useTransform(scrollY, [0, 700], [0, -70]);
-  const parallaxDown = useTransform(scrollY, [0, 700], [0, 48]);
-  const heroFade = useTransform(scrollY, [0, 560], [1, 0.25]);
+  const heroFade = useTransform(scrollY, [0, 560], [1, 0.3]);
   const [scrolled, setScrolled] = useState(false);
 
   const [simSteps, setSimSteps] = useState(SIM_STEPS.map(s => ({ ...s, status: "pending", progress: 0 })));
@@ -464,15 +452,12 @@ const LandingPage = () => {
   const [streamText, setStreamText] = useState("");
 
   useEffect(() => {
-    const h = (e) => { mx.set((e.clientX / window.innerWidth - 0.5) * 36); my.set((e.clientY / window.innerHeight - 0.5) * 36); };
     const onScroll = () => setScrolled(window.scrollY > 24);
-    window.addEventListener("mousemove", h);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("mousemove", h);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [mx, my]);
+  }, []);
 
   const runSim = () => {
     setSimActive(true); setStreamText("");
@@ -510,14 +495,6 @@ const LandingPage = () => {
     });
   };
 
-  const CARD_POS = [
-    { top: "17%", left: "5%", float: "float-1" },
-    { top: "62%", left: "4%", float: "float-2" },
-    { top: "18%", right: "7%", float: "float-3" },
-    { top: "65%", right: "5%", float: "float-4" },
-    { top: "41%", right: "1.5%", float: "float-5" },
-  ];
-
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: "smooth" });
@@ -537,7 +514,7 @@ const LandingPage = () => {
           zIndex: 300,
           transformOrigin: "0%",
           scaleX: smoothProgress,
-          background: "linear-gradient(90deg, #4f46e5, #7c3aed, #c026d3)",
+          background: "linear-gradient(90deg, #4f46e5, #6d28d9, #a21caf)",
         }}
       />
 
@@ -547,17 +524,17 @@ const LandingPage = () => {
         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
         style={{
           position: "fixed", top: 0, left: 0, right: 0, zIndex: 200,
-          padding: scrolled ? "0.85rem 2.5rem" : "1.15rem 2.5rem",
+          padding: scrolled ? "0.85rem 2.5rem" : "1.1rem 2.5rem",
           display: "flex", alignItems: "center", justifyContent: "space-between",
-          background: scrolled ? "rgba(243, 239, 230, 0.9)" : "rgba(243, 239, 230, 0.68)",
+          background: scrolled ? "rgba(248, 247, 244, 0.92)" : "rgba(248, 247, 244, 0.72)",
           borderBottom: `1px solid ${scrolled ? "rgba(79,70,229,0.16)" : "rgba(79,70,229,0.08)"}`,
-          boxShadow: scrolled ? "0 8px 28px rgba(34, 24, 68, 0.06)" : "none",
-          backdropFilter: "blur(22px)",
+          boxShadow: scrolled ? "0 8px 28px rgba(15, 23, 42, 0.06)" : "none",
+          backdropFilter: "blur(20px)",
           transition: "padding 0.25s ease, background 0.25s ease, box-shadow 0.25s ease",
         }}
       >
         <Logo size="sm" layoutId="rp-logo" />
-        <div style={{ display: "flex", gap: "2rem", fontSize: "0.84rem", fontWeight: 600, color: "#5d5579" }}>
+        <div style={{ display: "flex", gap: "2rem", fontSize: "0.88rem", fontWeight: 600, color: "#475569" }}>
           {[
             { label: "Agents", target: "agents" },
             { label: "Pipeline", target: "pipeline" },
@@ -567,90 +544,100 @@ const LandingPage = () => {
             <span key={item.label} style={{ cursor: "pointer", transition: "color 0.2s" }}
               onClick={() => scrollToSection(item.target)}
               onMouseEnter={e => e.currentTarget.style.color = "#4f46e5"}
-              onMouseLeave={e => e.currentTarget.style.color = "#5d5579"}
+              onMouseLeave={e => e.currentTarget.style.color = "#475569"}
             >{item.label}</span>
           ))}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <Motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
             onClick={() => navigate("/signin")}
-            style={{ background: "rgba(252, 249, 243, 0.9)", border: "1px solid rgba(79,70,229,0.18)", color: "#27223c", padding: "0.48rem 1.1rem", borderRadius: 8, fontSize: "0.83rem", fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-d)" }}
+            style={{ background: "rgba(255, 255, 255, 0.92)", border: "1px solid rgba(79,70,229,0.2)", color: "#1e293b", padding: "0.5rem 1.1rem", borderRadius: 8, fontSize: "0.85rem", fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-d)" }}
           >Sign In</Motion.button>
           <Motion.button whileHover={{ scale: 1.03, boxShadow: "0 8px 22px rgba(79,70,229,0.34)" }} whileTap={{ scale: 0.97 }}
             onClick={() => navigate("/signup")}
-            style={{ background: "linear-gradient(135deg, #4f46e5, #6d28d9)", border: "none", color: "#fff", padding: "0.48rem 1.2rem", borderRadius: 8, fontSize: "0.83rem", fontWeight: 600, cursor: "pointer", boxShadow: "0 6px 16px rgba(79,70,229,0.24)", fontFamily: "var(--font-d)" }}
+            style={{ background: "linear-gradient(135deg, #4f46e5, #6d28d9)", border: "none", color: "#fff", padding: "0.5rem 1.2rem", borderRadius: 8, fontSize: "0.85rem", fontWeight: 600, cursor: "pointer", boxShadow: "0 6px 16px rgba(79,70,229,0.24)", fontFamily: "var(--font-d)" }}
           >Get Access</Motion.button>
         </div>
       </Motion.nav>
 
-      {/* HERO WITH SCROLL PARALLAX */}
-      <section id="agents" style={{ minHeight: "100vh", position: "relative", overflow: "hidden", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "8rem 2rem 5rem" }}>
-        <div style={{ position: "absolute", inset: 0, opacity: 0.14, backgroundImage: "linear-gradient(rgba(79,70,229,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(79,70,229,0.35) 1px, transparent 1px)", backgroundSize: "60px 60px", maskImage: "radial-gradient(ellipse 72% 72% at 50% 50%, black 20%, transparent 80%)" }} />
+      {/* HERO WITH BALANCED TYPOGRAPHY & RESPONSIVE AGENT STRIP */}
+      <section id="agents" style={{ minHeight: "100vh", position: "relative", overflow: "hidden", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "7.5rem 2rem 4.5rem" }}>
+        <div style={{ position: "absolute", inset: 0, opacity: 0.12, backgroundImage: "linear-gradient(rgba(79,70,229,0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(79,70,229,0.28) 1px, transparent 1px)", backgroundSize: "60px 60px", maskImage: "radial-gradient(ellipse 72% 72% at 50% 45%, black 20%, transparent 80%)" }} />
 
-        {AGENTS.map((agent, i) => (
-          <Motion.div key={agent.id} className={CARD_POS[i].float}
-            initial={{ opacity: 0, scale: 0.78 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.45 + i * 0.11, duration: 0.6, ease: [0.34, 1.56, 0.64, 1] }}
-            style={{ position: "absolute", ...CARD_POS[i], width: 168, zIndex: 2, y: i % 2 === 0 ? parallaxUp : parallaxDown, opacity: heroFade }}
-          >
-            <Motion.div style={{ x: i % 2 === 0 ? px1 : px2, y: i % 2 === 0 ? py1 : py2 }}>
-              <div style={{ padding: "1rem", borderRadius: 15, border: `1px solid ${agent.color}28`, background: "rgba(252, 249, 243, 0.86)", backdropFilter: "blur(16px)", boxShadow: "0 14px 32px rgba(34, 24, 68, 0.08)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontSize: 17, color: agent.color }}>{agent.icon}</span>
-                  <span style={{ fontSize: "0.7rem", fontWeight: 700, color: agent.color, letterSpacing: "0.08em" }}>{agent.label.toUpperCase()}</span>
-                </div>
-                <p style={{ fontSize: "0.66rem", color: "#5d5579", lineHeight: 1.45, fontFamily: "var(--font-m)" }}>{agent.desc}</p>
-                <div style={{ marginTop: 8, height: 2.5, borderRadius: 2, background: `linear-gradient(90deg, ${agent.color}, transparent)`, width: `${42 + i * 11}%` }} />
-              </div>
-            </Motion.div>
-          </Motion.div>
-        ))}
-
-        <Motion.div style={{ position: "relative", zIndex: 3, textAlign: "center", maxWidth: 780, opacity: heroFade }}>
-          <Motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.6 }}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(79,70,229,0.09)", border: "1px solid rgba(79,70,229,0.22)", borderRadius: 20, padding: "0.36rem 1.05rem", marginBottom: "1.8rem", fontSize: "0.72rem", fontWeight: 600, color: "#4338ca", letterSpacing: "0.1em", fontFamily: "var(--font-m)" }}
+        <Motion.div style={{ position: "relative", zIndex: 3, textAlign: "center", maxWidth: 820, margin: "0 auto", opacity: heroFade }}>
+          <Motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.55 }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(79,70,229,0.08)", border: "1px solid rgba(79,70,229,0.2)", borderRadius: 999, padding: "0.38rem 1.1rem", marginBottom: "1.6rem", fontSize: "0.72rem", fontWeight: 600, color: "#4338ca", letterSpacing: "0.08em", fontFamily: "var(--font-m)" }}
           >
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#4f46e5", boxShadow: "0 0 8px rgba(79,70,229,0.5)", animation: "pulse-ring 1.6s ease-out infinite" }} />
             5-AGENT AUTONOMOUS RESEARCH SYSTEM
           </Motion.div>
 
-          <Motion.h1 initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.32, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-            style={{ fontSize: "clamp(2.8rem, 5.8vw, 5.2rem)", fontWeight: 800, lineHeight: 1.06, marginBottom: "1.4rem", letterSpacing: "-0.03em", color: "#161228" }}
+          <Motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            style={{ fontSize: "clamp(2.5rem, 5.2vw, 4.4rem)", fontWeight: 800, lineHeight: 1.12, marginBottom: "1.35rem", letterSpacing: "-0.025em", color: "#0f172a" }}
           >
             Turn Every Research Question<br />
-            <span className="shimmer-text">Into A Breakthrough.</span>
+            <span className="shimmer-text">Into a Breakthrough.</span>
           </Motion.h1>
 
-          <Motion.p initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.6 }}
-            style={{ fontSize: "1.08rem", color: "#5d5579", marginBottom: "2.4rem", lineHeight: 1.65, fontFamily: "var(--font-m)", fontWeight: 400 }}
-          >Five autonomous AI agents. Grounded citations. Falsifiable hypotheses in seconds.</Motion.p>
-
-          <Motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65, duration: 0.6 }}
-            style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}
+          <Motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.55 }}
+            style={{ fontSize: "1.125rem", color: "#475569", maxWidth: 620, margin: "0 auto 2.2rem", lineHeight: 1.65, fontFamily: "var(--font-d)", fontWeight: 400 }}
           >
-            <Motion.button whileHover={{ scale: 1.04, boxShadow: "0 14px 32px rgba(79,70,229,0.36)" }} whileTap={{ scale: 0.96 }}
+            Five coordinated AI agents search Tavily, arXiv, and your uploaded PDFs or images to deliver grounded citations and falsifiable hypotheses in seconds.
+          </Motion.p>
+
+          <Motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.55 }}
+            style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginBottom: "3.2rem" }}
+          >
+            <Motion.button whileHover={{ scale: 1.03, boxShadow: "0 14px 32px rgba(79,70,229,0.34)" }} whileTap={{ scale: 0.97 }}
               onClick={() => navigate("/signup")}
-              style={{ background: "linear-gradient(135deg, #4f46e5, #6d28d9)", border: "none", color: "#fff", padding: "0.9rem 2rem", borderRadius: 10, fontSize: "0.95rem", fontWeight: 700, cursor: "pointer", boxShadow: "0 10px 26px rgba(79,70,229,0.28)", fontFamily: "var(--font-d)" }}
+              style={{ background: "linear-gradient(135deg, #4f46e5, #6d28d9)", border: "none", color: "#fff", padding: "0.9rem 2rem", borderRadius: 10, fontSize: "0.96rem", fontWeight: 700, cursor: "pointer", boxShadow: "0 10px 26px rgba(79,70,229,0.26)", fontFamily: "var(--font-d)" }}
             >Generate Research Brief →</Motion.button>
             <Motion.button whileHover={{ scale: 1.03, borderColor: "rgba(79,70,229,0.38)" }} whileTap={{ scale: 0.97 }}
               onClick={() => navigate("/signin")}
-              style={{ background: "rgba(252, 249, 243, 0.9)", border: "1px solid rgba(79,70,229,0.2)", color: "#27223c", padding: "0.9rem 2rem", borderRadius: 10, fontSize: "0.95rem", fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-d)", backdropFilter: "blur(10px)" }}
+              style={{ background: "rgba(255, 255, 255, 0.92)", border: "1px solid rgba(79,70,229,0.2)", color: "#1e293b", padding: "0.9rem 2rem", borderRadius: 10, fontSize: "0.96rem", fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-d)", backdropFilter: "blur(10px)" }}
             >▷ Sign In</Motion.button>
           </Motion.div>
         </Motion.div>
 
+        {/* Clean aligned 5-agent overview strip (no overlapping cards) */}
+        <div style={{ position: "relative", zIndex: 3, width: "100%", maxWidth: 1120, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "0.9rem" }}>
+          {AGENTS.map((agent, i) => (
+            <Motion.div
+              key={agent.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.55 + i * 0.08, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -4, boxShadow: "0 16px 32px rgba(15, 23, 42, 0.09)" }}
+              style={{
+                padding: "1.1rem",
+                borderRadius: 14,
+                border: `1px solid ${agent.color}26`,
+                background: "rgba(255, 255, 255, 0.9)",
+                backdropFilter: "blur(14px)",
+                boxShadow: "0 8px 24px rgba(15, 23, 42, 0.05)",
+                textAlign: "left",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 16, color: agent.color }}>{agent.icon}</span>
+                <span style={{ fontSize: "0.72rem", fontWeight: 700, color: agent.color, letterSpacing: "0.07em", fontFamily: "var(--font-m)" }}>{agent.label.toUpperCase()}</span>
+              </div>
+              <p style={{ fontSize: "0.84rem", color: "#475569", lineHeight: 1.5, fontFamily: "var(--font-d)" }}>{agent.desc}</p>
+            </Motion.div>
+          ))}
+        </div>
+
         <Motion.button
           type="button"
           onClick={() => scrollToSection("pipeline")}
-          animate={{ y: [0, 7, 0] }}
+          animate={{ y: [0, 6, 0] }}
           transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
           style={{
-            position: "absolute", bottom: "2rem", zIndex: 4,
-            background: "rgba(252, 249, 243, 0.85)", border: "1px solid rgba(79,70,229,0.2)",
-            color: "#4338ca", padding: "0.45rem 1rem", borderRadius: 999,
-            fontSize: "0.72rem", fontFamily: "var(--font-m)", cursor: "pointer",
-            boxShadow: "0 6px 18px rgba(34, 24, 68, 0.06)",
+            marginTop: "2.2rem", position: "relative", zIndex: 4,
+            background: "rgba(255, 255, 255, 0.9)", border: "1px solid rgba(79,70,229,0.2)",
+            color: "#4338ca", padding: "0.45rem 1.05rem", borderRadius: 999,
+            fontSize: "0.75rem", fontFamily: "var(--font-m)", cursor: "pointer",
+            boxShadow: "0 6px 18px rgba(15, 23, 42, 0.06)",
           }}
         >
           Scroll to explore ↓
@@ -928,7 +915,10 @@ const SignInPage = () => {
       setTimeout(() => { login(email, data.access_token); navigate("/dashboard"); }, 900);
     } catch (e) {
       setLoading(false);
-      setPwdErr(e.message || "Login failed. Register first?");
+      const msg = e?.message === "Failed to fetch"
+        ? "Cannot reach backend server. Start the FastAPI backend on port 8000."
+        : e?.message || "Login failed. Register first?";
+      setPwdErr(msg);
       setShake(true); setTimeout(() => setShake(false), 500);
     }
   }, [isEmailValid, isPwdValid, email, password, login, navigate]);
@@ -1057,7 +1047,10 @@ const SignUpPage = () => {
       setTimeout(() => { login(email, data.access_token); navigate("/dashboard"); }, 900);
     } catch (e) {
       setLoading(false);
-      setEmailErr(e.message || "Registration failed");
+      const msg = e?.message === "Failed to fetch"
+        ? "Cannot reach backend server. Start the FastAPI backend on port 8000."
+        : e?.message || "Registration failed";
+      setEmailErr(msg);
       setShake(true); setTimeout(() => setShake(false), 500);
     }
   }, [isNameValid, isEmailValid, isPwdValid, email, password, login, navigate]);
@@ -1076,7 +1069,7 @@ const SignUpPage = () => {
             <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.55 }}
               style={{ textAlign: "center", marginBottom: "1.9rem" }}
             >
-              <h1 style={{ fontSize: "1.55rem", fontWeight: 800, letterSpacing: "-0.02em", background: "linear-gradient(135deg,#161228,#4f46e5,#a21caf)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text", marginBottom: "0.38rem" }}>
+              <h1 style={{ fontSize: "1.45rem", fontWeight: 800, lineHeight: 1.2, letterSpacing: "-0.02em", background: "linear-gradient(135deg,#161228,#4f46e5,#a21caf)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text", marginBottom: "0.38rem" }}>
                 Join the Research Future
               </h1>
               <p style={{ fontSize: "0.74rem", color: "#5d5579", fontFamily: "var(--font-m)", letterSpacing: "0.03em" }}>
@@ -1142,7 +1135,7 @@ export const AnimatedRoutes = () => {
   return (
     <>
       <RouteBackground pathname={location.pathname} />
-      <AmbientParticles count={18} />
+      <AmbientParticles count={12} />
 
       <Routes location={location}>
         <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />

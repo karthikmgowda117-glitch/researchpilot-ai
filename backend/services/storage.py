@@ -1,6 +1,8 @@
 """Private Supabase Storage upload and owner-checked short-lived signed URL service."""
 from dataclasses import dataclass
+import io
 import os
+from pathlib import Path
 import re
 from typing import Optional
 from urllib.parse import quote
@@ -22,6 +24,9 @@ ALLOWED_UPLOAD_MIME_TYPES = {
     "text/markdown",
     "text/csv",
     "application/json",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
 }
 
 ALLOWED_UPLOAD_EXTENSIONS = {
@@ -31,6 +36,10 @@ ALLOWED_UPLOAD_EXTENSIONS = {
     ".markdown",
     ".csv",
     ".json",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
 }
 
 _MIME_EXTENSION_MAP = {
@@ -39,7 +48,13 @@ _MIME_EXTENSION_MAP = {
     "text/markdown": {".md", ".markdown"},
     "text/csv": {".csv"},
     "application/json": {".json"},
+    "image/png": {".png"},
+    "image/jpeg": {".jpg", ".jpeg"},
+    "image/webp": {".webp"},
 }
+
+LOCAL_UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+MAX_EXTRACTED_CHARS = 8000
 
 _UNSAFE_FILENAME_CHARS_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -312,3 +327,127 @@ async def create_signed_download_url(
         "signed_url": signed_url,
         "expires_in": ttl,
     }
+
+
+def _is_supabase_storage_configured() -> bool:
+    return bool(
+        os.getenv("SUPABASE_URL", "").strip()
+        and os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+        and os.getenv("SUPABASE_STORAGE_BUCKET", "").strip()
+    )
+
+
+async def save_research_attachment(
+    db: Session,
+    *,
+    user_id: int,
+    file: UploadFile,
+    session_id: Optional[int] = None,
+) -> models.Upload:
+    """Validate and store a research attachment (Supabase Storage if configured, else local disk)."""
+    data = await _read_upload_bytes(file)
+    if _is_supabase_storage_configured():
+        return await upload_bytes_to_supabase(
+            db,
+            user_id=user_id,
+            filename=file.filename,
+            content_type=file.content_type,
+            data=data,
+            session_id=session_id,
+        )
+
+    safe_name, mime = validate_upload(file.filename, file.content_type, len(data))
+    user_dir = LOCAL_UPLOAD_DIR / f"user_{user_id}"
+    user_dir.mkdir(parents=True, exist_ok=True)
+    disk_path = user_dir / f"{uuid.uuid4().hex}_{safe_name}"
+    disk_path.write_bytes(data)
+
+    upload_row = models.Upload(
+        user_id=user_id,
+        session_id=session_id,
+        storage_path=str(disk_path),
+        filename=safe_name,
+        mime_type=mime,
+        size=len(data),
+    )
+    db.add(upload_row)
+    db.commit()
+    db.refresh(upload_row)
+    return upload_row
+
+
+def _extract_bytes_context(filename: str, mime_type: str, data: bytes) -> str:
+    """Extract readable research context from PDF, text/data, or image bytes."""
+    mime = (mime_type or "").lower()
+    ext = os.path.splitext(filename or "")[1].lower()
+
+    if mime == "application/pdf" or ext == ".pdf":
+        try:
+            import pymupdf  # type: ignore
+
+            doc = pymupdf.open(stream=data, filetype="pdf")
+            pages_text: list[str] = []
+            for idx, page in enumerate(doc):
+                txt = (page.get_text("text") or "").strip()
+                if txt:
+                    pages_text.append(f"[Page {idx + 1}] {txt}")
+                if sum(len(p) for p in pages_text) >= MAX_EXTRACTED_CHARS:
+                    break
+            page_count = len(doc)
+            doc.close()
+            combined = "\n".join(pages_text).strip()
+            if combined:
+                return combined[:MAX_EXTRACTED_CHARS]
+            return f"Uploaded PDF '{filename}' ({page_count} page(s), no embedded text layer detected)."
+        except Exception as exc:
+            return f"Uploaded PDF '{filename}' ({len(data)} bytes). Text extraction unavailable: {exc}"
+
+    if mime.startswith("image/") or ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            from PIL import Image  # type: ignore
+
+            with Image.open(io.BytesIO(data)) as img:
+                width, height = img.size
+                fmt = img.format or ext.lstrip(".").upper()
+                mode = img.mode
+            return (
+                f"Uploaded image '{filename}' ({fmt}, {width}x{height}px, mode={mode}, "
+                f"{len(data)} bytes). Consider this visual figure/attachment in the research synthesis."
+            )
+        except Exception:
+            return f"Uploaded image '{filename}' ({mime or 'image'}, {len(data)} bytes)."
+
+    text = data.decode("utf-8", errors="replace").strip()
+    if not text:
+        return f"Uploaded file '{filename}' ({len(data)} bytes, empty text)."
+    return text[:MAX_EXTRACTED_CHARS]
+
+
+async def extract_upload_context(upload: models.Upload) -> str:
+    """Load bytes from local disk or Supabase Storage and extract text/image context."""
+    storage_path = upload.storage_path or ""
+    if storage_path and os.path.isfile(storage_path):
+        try:
+            data = Path(storage_path).read_bytes()
+            return _extract_bytes_context(upload.filename, upload.mime_type or "", data)
+        except OSError:
+            pass
+
+    if storage_path and _is_supabase_storage_configured():
+        try:
+            config = get_storage_config()
+            encoded_bucket = quote(config.bucket, safe="")
+            encoded_path = _encode_storage_path(storage_path)
+            endpoint = f"{config.url}/storage/v1/object/{encoded_bucket}/{encoded_path}"
+            headers = {
+                "Authorization": f"Bearer {config.service_role_key}",
+                "apikey": config.service_role_key,
+            }
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.get(endpoint, headers=headers)
+            if resp.status_code < 400:
+                return _extract_bytes_context(upload.filename, upload.mime_type or "", resp.content)
+        except Exception:
+            pass
+
+    return f"Uploaded attachment '{upload.filename}' ({upload.mime_type or 'file'}, {upload.size or 0} bytes)."

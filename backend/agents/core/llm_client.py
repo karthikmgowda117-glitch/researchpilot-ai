@@ -27,7 +27,7 @@ class GroqClient:
         self.client = Groq(api_key=self.api_key)
         self.default_model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
         # Faster model for lightweight tasks (planning, short prompts)
-        self.fast_model = os.getenv("GROQ_FAST_MODEL", "llama-3.1-8b-instant")
+        self.fast_model = os.getenv("GROQ_FAST_MODEL", self.default_model)
 
     def generate(
         self,

@@ -11,7 +11,9 @@ from agents.logic.planner_agent import PlannerAgent
 from agents.logic.search_agent import SearchAgent
 from agents.logic.synthesis_agent import SynthesisAgent
 from app import models
+from schemas.agent_outputs import SourceItem
 from services.events import append_progress_event
+from services.storage import extract_upload_context
 from services.persistence import (
     mark_session_failed,
     mark_session_running,
@@ -90,14 +92,46 @@ class ResearchOrchestrator:
                     db, session_id, "Search", "warning", msg
                 ),
             )
-            source_rows = save_sources(db, session_id, search_batch.sources)
+            attached_uploads = (
+                db.query(models.Upload)
+                .filter(models.Upload.session_id == session_id)
+                .order_by(models.Upload.id.asc())
+                .all()
+            )
+            combined_sources = list(search_batch.sources)
+            if attached_uploads:
+                upload_items: list[SourceItem] = []
+                for up in attached_uploads:
+                    context_text = await extract_upload_context(up)
+                    upload_items.append(
+                        SourceItem(
+                            source_key="S0",
+                            type="upload",
+                            title=up.filename,
+                            url=None,
+                            authors=["User Upload"],
+                            published_date=up.created_at.date().isoformat() if up.created_at else None,
+                            snippet=context_text,
+                        )
+                    )
+                merged = upload_items + combined_sources
+                combined_sources = [
+                    src.model_copy(update={"source_key": f"S{idx + 1}"})
+                    for idx, src in enumerate(merged)
+                ]
+
+            source_rows = save_sources(db, session_id, combined_sources)
             sources_by_key = {row.source_key: row for row in source_rows}
             append_progress_event(
                 db,
                 session_id,
                 "Search",
                 "completed",
-                f"Collected {len(source_rows)} unique sources.",
+                (
+                    f"Loaded {len(attached_uploads)} attached file(s) and collected {len(source_rows)} total sources."
+                    if attached_uploads
+                    else f"Collected {len(source_rows)} unique sources."
+                ),
             )
 
             # 3. AnalysisAgent
@@ -111,7 +145,7 @@ class ResearchOrchestrator:
                 f"Analyzing {len(source_rows)} sources...",
             )
             analysis_output = await self.analyzer.aanalyze_sources(
-                topic, search_batch.sources
+                topic, combined_sources
             )
             finding_rows = save_findings(db, session_id, analysis_output, sources_by_key)
             append_progress_event(

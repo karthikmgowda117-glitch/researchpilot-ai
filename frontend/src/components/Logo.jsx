@@ -1,6 +1,6 @@
 import { motion as Motion } from "framer-motion";
 
-export const Logo = ({ size = "md", layoutId = "rp-logo" }) => {
+export const Logo = ({ size = "md" }) => {
   const sizes = {
     sm: { box: 26, text: "0.85rem" },
     md: { box: 32, text: "1rem" },
@@ -9,9 +9,8 @@ export const Logo = ({ size = "md", layoutId = "rp-logo" }) => {
   const s = sizes[size] || sizes.md;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
       <Motion.div
-        layoutId={layoutId}
         style={{
           width: s.box,
           height: s.box,

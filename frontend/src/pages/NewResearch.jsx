@@ -50,7 +50,9 @@ export const NewResearch = () => {
   const [retrying, setRetrying] = useState(false);
   const [agentUpdates, setAgentUpdates] = useState([]);
   const [errorMsg, setErrorMsg] = useState("");
+  const [attachments, setAttachments] = useState([]);
 
+  const fileInputRef = useRef(null);
   const abortRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const lastSeqRef = useRef(0);
@@ -242,9 +244,65 @@ export const NewResearch = () => {
     };
   }, [initialSessionParam, token, streamEvents]);
 
+  const handleFilesSelected = async (fileList) => {
+    if (!fileList || !token) return;
+    const files = Array.from(fileList);
+    for (const file of files) {
+      const localId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setAttachments((prev) => [
+        ...prev,
+        {
+          localId,
+          id: null,
+          filename: file.name,
+          mimeType: file.type,
+          size: file.size,
+          status: "uploading",
+          error: "",
+        },
+      ]);
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch(`${API}/research/attachments`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(body.detail || `Upload failed (${res.status})`);
+        }
+        setAttachments((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? { ...item, id: body.id, status: "ready", mimeType: body.mime_type || item.mimeType }
+              : item
+          )
+        );
+      } catch (err) {
+        setAttachments((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? { ...item, status: "error", error: err?.message || "Upload failed" }
+              : item
+          )
+        );
+      }
+    }
+  };
+
+  const removeAttachment = (localId) => {
+    setAttachments((prev) => prev.filter((item) => item.localId !== localId));
+  };
+
   const handleGenerate = async () => {
     const trimmed = query.trim();
-    if (!trimmed || generating || !token) return;
+    const stillUploading = attachments.some((a) => a.status === "uploading");
+    if (!trimmed || generating || stillUploading || !token) return;
 
     stopStreaming();
     lastSeqRef.current = 0;
@@ -253,6 +311,14 @@ export const NewResearch = () => {
     setAgentUpdates([]);
     setSessionStatus("queued");
 
+    const uploadIds = attachments
+      .filter((a) => a.status === "ready" && typeof a.id === "number")
+      .map((a) => a.id);
+
+    const payload = uploadIds.length > 0
+      ? { topic: trimmed, upload_ids: uploadIds }
+      : { topic: trimmed };
+
     try {
       const res = await fetch(`${API}/research`, {
         method: "POST",
@@ -260,7 +326,7 @@ export const NewResearch = () => {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ topic: trimmed }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -314,11 +380,11 @@ export const NewResearch = () => {
         <div className="rp-eyebrow">5-Agent Research Pipeline</div>
         <h1 className="rp-page-title">New Research Mission</h1>
         <p className="rp-page-subtitle">
-          Enter a question to run Planner, Search (Tavily + arXiv), Analysis, Hypothesis, and Synthesis.
+          Enter a question and optionally attach files, PDFs, or images to run Planner, Search (Tavily + arXiv), Analysis, Hypothesis, and Synthesis.
         </p>
       </div>
 
-      <div className="rp-query-bar" style={{ marginBottom: "1.5rem" }}>
+      <div className="rp-query-bar" style={{ marginBottom: "0.75rem" }}>
         <span
           aria-hidden="true"
           style={{ color: "rgba(99,102,241,0.7)", fontSize: 18, display: "flex", alignItems: "center" }}
@@ -367,6 +433,69 @@ export const NewResearch = () => {
             "Generate Brief →"
           )}
         </button>
+      </div>
+
+      <div style={{ marginBottom: "1.5rem", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.6rem" }}>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".pdf,.txt,.md,.markdown,.csv,.json,.png,.jpg,.jpeg,.webp"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            if (e.target.files?.length) {
+              handleFilesSelected(e.target.files);
+              e.target.value = "";
+            }
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={generating}
+          className="rp-btn-secondary"
+          style={{ padding: "0.45rem 0.85rem", fontSize: "0.78rem" }}
+        >
+          + Attach PDF, File, or Image
+        </button>
+        <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+          PDF, TXT, MD, CSV, JSON, PNG, JPG, WEBP (max 10 MB)
+        </span>
+        {attachments.map((att) => (
+          <span
+            key={att.localId}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "0.3rem 0.65rem",
+              borderRadius: 999,
+              fontSize: "0.75rem",
+              border: `1px solid ${att.status === "error" ? "rgba(220,38,38,0.4)" : "rgba(79,70,229,0.22)"}`,
+              background: att.status === "error" ? "rgba(220,38,38,0.08)" : "rgba(79,70,229,0.08)",
+              color: att.status === "error" ? "#b91c1c" : "var(--text-primary)",
+            }}
+          >
+            <span>{att.status === "uploading" ? "⏳" : att.status === "error" ? "⚠" : "📎"}</span>
+            <span>{att.filename}</span>
+            {att.error && <span style={{ fontSize: "0.7rem" }}>({att.error})</span>}
+            <button
+              type="button"
+              aria-label={`Remove ${att.filename}`}
+              onClick={() => removeAttachment(att.localId)}
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                color: "inherit",
+                fontWeight: 700,
+                padding: "0 2px",
+              }}
+            >
+              ×
+            </button>
+          </span>
+        ))}
       </div>
 
       {generating && (

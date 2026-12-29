@@ -200,13 +200,16 @@ class SearchAgent:
         tavily_errs: list[str] = []
         arxiv_errs: list[str] = []
 
-        for q in queries:
-            tavily_res, arxiv_res = await asyncio.gather(
+        async def _search_one_query(q: str):
+            return await asyncio.gather(
                 self._search_tavily(q, max_results=max_results),
                 self._search_arxiv(q, max_results=max_results),
                 return_exceptions=True,
             )
 
+        query_results = await asyncio.gather(*[_search_one_query(q) for q in queries])
+
+        for tavily_res, arxiv_res in query_results:
             if isinstance(tavily_res, Exception):
                 tavily_errs.append(str(tavily_res))
             else:
