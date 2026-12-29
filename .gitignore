@@ -1,0 +1,37 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+!backend/.env.example
+!frontend/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Local SQLite & Uploads
+backend/test.db
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/
+uploads/
+
+# Node & Frontend Build
+frontend/node_modules/
+node_modules/
+frontend/dist/
+dist/
+.vite/
+
+# Vercel & IDE
+.vercel
+.DS_Store
+Thumbs.db
