@@ -15,6 +15,7 @@ from tavily import TavilyClient
 from schemas.agent_outputs import SourceItem
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
+OPENALEX_API_URL = "https://api.openalex.org/works"
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
 _TRACKING_PARAM_PREFIXES = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid")
 RECENT_YEARS_WINDOW = 2
@@ -230,7 +231,7 @@ class SearchAgent:
                 return
             try:
                 async with httpx.AsyncClient(
-                    timeout=5.0,
+                    timeout=3.0,
                     follow_redirects=True,
                     headers={"User-Agent": "ResearchPilotAI/1.0"},
                 ) as http_client:
@@ -296,6 +297,81 @@ class SearchAgent:
             await self._enrich_arxiv_full_text(parsed)
         return parsed
 
+    @staticmethod
+    def _reconstruct_openalex_abstract(inverted_index: Optional[dict[str, list[int]]]) -> str:
+        if not inverted_index or not isinstance(inverted_index, dict):
+            return ""
+        positions: list[tuple[int, str]] = []
+        for word, idxs in inverted_index.items():
+            if not isinstance(idxs, list):
+                continue
+            for pos in idxs:
+                positions.append((pos, word))
+        positions.sort(key=lambda pair: pair[0])
+        return " ".join(word for _, word in positions)
+
+    async def _search_openalex(self, query: str, max_results: int = 3) -> list[dict[str, Any]]:
+        """Best-effort search of peer-reviewed papers (IEEE, ACM, Springer, etc.) from past 2 years."""
+        cutoff_str = _recent_cutoff_dt().strftime("%Y-%m-%d")
+        try:
+            async with httpx.AsyncClient(
+                timeout=min(self.timeout_seconds, 8.0),
+                follow_redirects=True,
+                headers={"User-Agent": "ResearchPilotAI/1.0 (mailto:researchpilot@example.com)"},
+            ) as http_client:
+                resp = await http_client.get(
+                    OPENALEX_API_URL,
+                    params={
+                        "search": query,
+                        "filter": f"from_publication_date:{cutoff_str},has_abstract:true",
+                        "sort": "relevance_score:desc",
+                        "per-page": max_results,
+                    },
+                )
+                if hasattr(resp, "raise_for_status"):
+                    resp.raise_for_status()
+                if not hasattr(resp, "json"):
+                    return []
+                payload = resp.json()
+        except Exception:
+            return []
+
+        results: list[dict[str, Any]] = []
+        for work in (payload or {}).get("results", []):
+            title = (work.get("title") or "").strip() or None
+            pub_date = (work.get("publication_date") or "").strip() or None
+            if not _is_within_recent_years(pub_date):
+                continue
+            primary = work.get("primary_location") or {}
+            source_info = primary.get("source") or {}
+            venue = (source_info.get("display_name") or "").strip()
+            url = (
+                primary.get("landing_page_url")
+                or (work.get("open_access") or {}).get("oa_url")
+                or work.get("doi")
+                or work.get("id")
+            )
+            authors = [
+                a.get("author", {}).get("display_name", "").strip()
+                for a in (work.get("authorships") or [])[:5]
+                if a.get("author", {}).get("display_name")
+            ]
+            abstract = self._reconstruct_openalex_abstract(work.get("abstract_inverted_index")).strip()
+            if not abstract:
+                continue
+            snippet = f"[Venue: {venue}]\n[Abstract] {abstract}" if venue else f"[Abstract] {abstract}"
+            results.append(
+                {
+                    "type": "web",
+                    "title": title,
+                    "url": url,
+                    "authors": authors or None,
+                    "published_date": pub_date,
+                    "snippet": snippet[:MAX_PAPER_EXTRACT_CHARS],
+                }
+            )
+        return results
+
     async def asearch_queries(
         self,
         queries: list[str],
@@ -324,12 +400,13 @@ class SearchAgent:
             return await asyncio.gather(
                 self._search_tavily(q, max_results=max_results),
                 self._search_arxiv(q, max_results=max_results),
+                self._search_openalex(q, max_results=max_results),
                 return_exceptions=True,
             )
 
         query_results = await asyncio.gather(*[_search_one_query(q) for q in queries])
 
-        for tavily_res, arxiv_res in query_results:
+        for tavily_res, arxiv_res, openalex_res in query_results:
             if isinstance(tavily_res, Exception):
                 tavily_errs.append(str(tavily_res))
             else:
@@ -341,6 +418,9 @@ class SearchAgent:
             else:
                 arxiv_ok += 1
                 raw_collected.extend(arxiv_res)
+
+            if isinstance(openalex_res, list):
+                raw_collected.extend(openalex_res)
 
         if tavily_errs:
             await _emit_warning(

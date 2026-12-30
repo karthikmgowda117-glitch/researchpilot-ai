@@ -52,8 +52,8 @@ const getVariants = (pathname) => {
 };
 
 const TRANSITION_BASE = {
-  duration: 0.2,
-  ease: [0.22, 1, 0.36, 1],
+  duration: 0.1,
+  ease: "easeOut",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -80,11 +80,7 @@ const RouteBackground = ({ pathname }) => {
     : gradients[pathname] || gradients["/"];
 
   return (
-    <Motion.div
-      key={pathname}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.9, ease: "easeOut" }}
+    <div
       style={{
         position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none",
         background: bg,
@@ -1135,7 +1131,6 @@ export const AnimatedRoutes = () => {
   return (
     <>
       <RouteBackground pathname={location.pathname} />
-      <AmbientParticles count={12} />
 
       <Routes location={location}>
         <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />
